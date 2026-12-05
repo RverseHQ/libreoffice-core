@@ -20,6 +20,8 @@
 #include <sal/config.h>
 #include <sal/log.hxx>
 
+#include <com/sun/star/util/DateTime.hpp>
+#include <comphelper/propertyvalue.hxx>
 #include <comphelper/string.hxx>
 #include <osl/diagnose.h>
 #include <o3tl/safeint.hxx>
@@ -47,6 +49,7 @@
 #include <paratr.hxx>
 #include <poolfmt.hxx>
 #include <swtable.hxx>
+#include <swmodule.hxx>
 #include <tblsel.hxx>
 #include <mdiexp.hxx>
 #include <txtftn.hxx>
@@ -69,6 +72,7 @@
 #include <frmatr.hxx>
 #include <itabenum.hxx>
 #include <unocrsr.hxx>
+#include <unocrsrhelper.hxx>
 
 #include <iostream>
 #include <memory>
@@ -2751,6 +2755,21 @@ void WW8TabDesc::FinishSwTable()
 
     MergeCells();
 
+    for (const auto& rDeletion : m_aDeletedRows)
+    {
+        if (rDeletion.nRow >= m_pTabLines->size())
+            continue;
+        const auto it = m_pIo->m_aAuthorInfos.find(rDeletion.nAuthor);
+        const size_t nAuthor = it == m_pIo->m_aAuthorInfos.end() ? 0 : it->second;
+        const uno::Sequence<beans::PropertyValue> aProperties{
+            comphelper::makePropertyValue(u"RedlineAuthor"_ustr, SwModule::get()->GetRedlineAuthor(nAuthor)),
+            comphelper::makePropertyValue(u"RedlineDateTime"_ustr,
+                msfilter::util::DTTM2DateTime(rDeletion.nDate).GetUNODateTime()),
+        };
+        SwUnoCursorHelper::makeTableRowRedline(*(*m_pTabLines)[rDeletion.nRow],
+                                              u"TableRowDelete", aProperties);
+    }
+
     // if needed group cells together that should be merged
     if (m_MergeGroups.empty())
         return;
@@ -3233,6 +3252,21 @@ void WW8TabDesc::TableCellEnd()
     {
         // bWasTabRowEnd will be deactivated in
         // SwWW8ImplReader::ProcessSpecial()
+
+        if (!m_pIo->m_bVer67)
+        {
+            auto* pChpx = m_pIo->m_xPlcxMan->GetChpPLCF();
+            const SprmResult aDeletion = pChpx->HasSprm(NS_sprm::CFRMarkDel::val, false);
+            if (aDeletion.nRemainingData >= 1
+                && (*aDeletion.pSprm == 0x01 || *aDeletion.pSprm == 0x81))
+            {
+                const SprmResult aAuthor = pChpx->HasSprm(NS_sprm::CIbstRMarkDel::val, false);
+                const SprmResult aDate = pChpx->HasSprm(NS_sprm::CDttmRMarkDel::val, false);
+                const sal_uInt16 nAuthor = aAuthor.nRemainingData >= 2 ? SVBT16ToUInt16(aAuthor.pSprm) : 0;
+                const sal_uInt32 nDate = aDate.nRemainingData >= 4 ? SVBT32ToUInt32(aDate.pSprm) : 0;
+                m_aDeletedRows.push_back({o3tl::make_unsigned(m_nCurrentRow), nAuthor, nDate});
+            }
+        }
 
         sal_uInt16 iCol = GetLogicalWWCol();
         if (iCol < m_aNumRuleNames.size())

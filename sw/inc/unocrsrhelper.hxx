@@ -124,7 +124,7 @@ namespace SwUnoCursorHelper
 
     /// @throws css::lang::IllegalArgumentException
     /// @throws css::uno::RuntimeException
-    void    makeTableRowRedline( SwTableLine& rTableLine, std::u16string_view RedlineType,
+    SW_DLLPUBLIC void    makeTableRowRedline( SwTableLine& rTableLine, std::u16string_view RedlineType,
             const css::uno::Sequence< css::beans::PropertyValue >& RedlineProperties );
 
     /// @throws css::lang::IllegalArgumentException

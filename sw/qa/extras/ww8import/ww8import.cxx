@@ -9,12 +9,15 @@
 
 #include <swmodeltestbase.hxx>
 
+#include <com/sun/star/table/XTableRows.hpp>
 #include <com/sun/star/text/XTextColumns.hpp>
+#include <com/sun/star/text/XTextTable.hpp>
 #include <com/sun/star/text/XTextTablesSupplier.hpp>
 #include <com/sun/star/text/XTextSectionsSupplier.hpp>
 #include <com/sun/star/text/XTextField.hpp>
 #include <com/sun/star/graphic/XGraphic.hpp>
 
+#include <comphelper/propertyvalue.hxx>
 #include <editeng/boxitem.hxx>
 #include <editeng/lrspitem.hxx>
 #include <editeng/ulspitem.hxx>
@@ -288,6 +291,48 @@ CPPUNIT_TEST_FIXTURE(Test, testTdf127048)
     // Otherwise it sets MacroExecutionMode to ALWAYS_EXECUTE_NO_WARN
     mxComponent = mxDesktop->loadComponentFromURL(createFileURL(u"tdf127048.doc"), u"_default"_ustr, 0, {});
     CPPUNIT_ASSERT_EQUAL(false, getSwDocShell()->GetMacroCallsSeenWhileLoading());
+}
+
+CPPUNIT_TEST_FIXTURE(Test, testTrackedTableRowDeletion)
+{
+    for (bool bAccept : { true, false })
+    {
+        createSwDoc("tracked-table-row-deletion.doc",
+                    { comphelper::makePropertyValue(u"Hidden"_ustr, true) });
+        uno::Reference<text::XTextTablesSupplier> xSupplier(mxComponent, uno::UNO_QUERY_THROW);
+        uno::Reference<container::XIndexAccess> xTables(xSupplier->getTextTables(), uno::UNO_QUERY_THROW);
+        uno::Reference<text::XTextTable> xTable(xTables->getByIndex(0), uno::UNO_QUERY_THROW);
+        CPPUNIT_ASSERT_EQUAL(sal_Int32(5), xTable->getRows()->getCount());
+
+        dispatchCommand(mxComponent, bAccept ? u".uno:AcceptAllTrackedChanges"_ustr
+                                             : u".uno:RejectAllTrackedChanges"_ustr, {});
+
+        auto assertCell = [&](const OUString& rName, const OUString& rExpected) {
+            uno::Reference<text::XTextRange> xText(xTable->getCellByName(rName), uno::UNO_QUERY_THROW);
+            CPPUNIT_ASSERT_EQUAL(rExpected, xText->getString());
+        };
+        CPPUNIT_ASSERT_EQUAL(sal_Int32(bAccept ? 4 : 5), xTable->getRows()->getCount());
+        assertCell(u"A1"_ustr, u"Service"_ustr);
+        if (bAccept)
+        {
+            assertCell(u"A2"_ustr, OUString());
+            assertCell(u"B2"_ustr, OUString());
+            assertCell(u"A3"_ustr, OUString());
+            assertCell(u"B3"_ustr, OUString());
+            assertCell(u"A4"_ustr, u"Retained"_ustr);
+            assertCell(u"B4"_ustr, u"200"_ustr);
+        }
+        else
+        {
+            assertCell(u"A2"_ustr, u"Obsolete"_ustr);
+            assertCell(u"B2"_ustr, u"100"_ustr);
+            assertCell(u"A3"_ustr, OUString());
+            assertCell(u"A4"_ustr, u"ClearOnly"_ustr);
+            assertCell(u"B4"_ustr, u"300"_ustr);
+            assertCell(u"A5"_ustr, u"Retained"_ustr);
+        }
+        dispose();
+    }
 }
 
 // tests should only be added to ww8IMPORT *if* they fail round-tripping in ww8EXPORT

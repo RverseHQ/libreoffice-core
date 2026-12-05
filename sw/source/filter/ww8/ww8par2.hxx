@@ -202,6 +202,14 @@ public:
 
 class WW8TabDesc
 {
+    struct RowDeletion
+    {
+        size_t nRow;
+        sal_uInt16 nAuthor;
+        sal_uInt32 nDate;
+    };
+
+    std::vector<RowDeletion> m_aDeletedRows;
     std::vector<OUString> m_aNumRuleNames;
     std::unique_ptr<sw::util::RedlineStack> mxOldRedlineStack;
 
