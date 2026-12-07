@@ -358,6 +358,47 @@ CPPUNIT_TEST_FIXTURE(Test, testOverlappingInsertDelete)
         }
 }
 
+CPPUNIT_TEST_FIXTURE(Test, testTrackedDeletionAcrossTableBoundary)
+{
+    createSwDoc("tracked-table-boundary-deletion.doc",
+                { comphelper::makePropertyValue(u"Hidden"_ustr, true) });
+    save(TestFilter::DOCX);
+    xmlDocUniquePtr pXmlDoc = parseExport(u"word/document.xml"_ustr);
+
+    // One CHPX run crosses the first table end. Both pieces keep the same revision,
+    // and the next run starts at the first run's end with its own author and date.
+    constexpr auto pInside = "/w:document/w:body/w:tbl[1]//w:p/w:del";
+    constexpr auto pOutside = "/w:document/w:body/w:p[w:r/w:t='after']/w:del[1]";
+    constexpr auto pAdjacent = "/w:document/w:body/w:p[w:r/w:t='after']/w:del[2]";
+    assertXPathContent(pXmlDoc, "/w:document/w:body/w:tbl[1]//w:p/w:del/w:r/w:delText",
+                       u"in-tail");
+    assertXPathContent(pXmlDoc,
+                       "/w:document/w:body/w:p[w:r/w:t='after']/w:del[1]/w:r/w:delText",
+                       u"out-prefix ");
+    assertXPathContent(pXmlDoc,
+                       "/w:document/w:body/w:p[w:r/w:t='after']/w:del[2]/w:r/w:delText",
+                       u"adjacent ");
+    for (const char* pPath : { pInside, pOutside })
+        assertXPathAttrs(pXmlDoc, pPath, { { "author", u"Boundary Author" },
+                                          { "date", u"2024-01-01T12:00:00Z" } });
+    assertXPathAttrs(pXmlDoc, pAdjacent, { { "author", u"Unknown" },
+                                          { "date", u"2024-01-02T12:00:00Z" } });
+
+    // The next deletion ends exactly at the table boundary; the following paragraph stays.
+    assertXPathContent(pXmlDoc, "/w:document/w:body/w:tbl[2]//w:p/w:del/w:r/w:delText",
+                       u"exact-tail");
+    assertXPath(pXmlDoc, "/w:document/w:body/w:p[w:r/w:t='outside stays']/w:del", 0);
+
+    // Leaving an inner table resumes the revision in the enclosing cell, not in the body.
+    assertXPathContent(pXmlDoc,
+                       "//w:tc/w:p[w:r/w:t='outer remains']/w:del/w:r/w:delText",
+                       u"nested-prefix ");
+    assertXPath(pXmlDoc, "/w:document/w:body/w:p[w:r/w:t='outside nested']/w:del", 0);
+    assertXPathContent(pXmlDoc, "/w:document/w:body/w:tbl[last()]//w:p/w:del/w:r/w:delText",
+                       u"end-tail");
+    assertXPath(pXmlDoc, "/w:document/w:body/w:p[last()]/w:del", 0);
+}
+
 // tests should only be added to ww8IMPORT *if* they fail round-tripping in ww8EXPORT
 
 } // end of anonymous namespace

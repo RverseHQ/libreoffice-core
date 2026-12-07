@@ -311,6 +311,7 @@ namespace sw
             void close(const SwPosition& rPos, RedlineType eType,
                 WW8TabDesc* pTabDesc );
             void closeall(const SwPosition& rPos);
+            std::vector<SwFltRedline> getOpenRevisions() const;
             ~RedlineStack();
         };
 

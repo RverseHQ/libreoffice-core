@@ -747,6 +747,17 @@ namespace sw
             std::for_each(maStack.begin(), maStack.end(), SetEndIfOpen(rPos));
         }
 
+        std::vector<SwFltRedline> RedlineStack::getOpenRevisions() const
+        {
+            std::vector<SwFltRedline> aRevisions;
+            for (const auto& pEntry : maStack)
+            {
+                if (pEntry->m_bOpen)
+                    aRevisions.push_back(static_cast<const SwFltRedline&>(*pEntry->m_pAttr));
+            }
+            return aRevisions;
+        }
+
         void MoveAttrFieldmarkInserted(SwFltPosition& rMkPos, SwFltPosition& rPtPos, const SwPosition& rPos)
         {
             sal_Int32 const nInserted = 2; // CH_TXT_ATR_FIELDSTART, CH_TXT_ATR_FIELDSEP

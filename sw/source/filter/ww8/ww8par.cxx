@@ -2773,6 +2773,7 @@ bool SwWW8ImplReader::ProcessSpecial(bool &rbReSync, WW8_CP nStartCp)
         if (!nCellLevel)
             nCellLevel = int(nullptr != m_xPlcxMan->HasParaSprm(0x244B).pSprm);
     }
+    std::vector<SwFltRedline> aContinuedRedlines;
     do
     {
         WW8_TablePos *pTabPos=nullptr;
@@ -2842,6 +2843,10 @@ bool SwWW8ImplReader::ProcessSpecial(bool &rbReSync, WW8_CP nStartCp)
         }
         if (bStopTab)
         {
+            // PLCF dispatches ends before the PAP start at this CP. Any still-open
+            // revision crosses the boundary. FinishSwTable commits its in-table
+            // range; resume it only once the cursor reaches the next text.
+            aContinuedRedlines = m_xRedlineStack->getOpenRevisions();
             StopTable();
             m_aApos.pop_back();
             --m_nInTable;
@@ -2886,6 +2891,8 @@ bool SwWW8ImplReader::ProcessSpecial(bool &rbReSync, WW8_CP nStartCp)
             }
         }
     } while (!m_bFootnoteEdn && (m_nInTable < nCellLevel));
+    for (const auto& rRevision : aContinuedRedlines)
+        m_xRedlineStack->open(*m_pPaM->GetPoint(), rRevision);
     return bTableRowEnd;
 }
 
