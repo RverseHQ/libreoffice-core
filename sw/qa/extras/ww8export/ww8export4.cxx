@@ -105,6 +105,32 @@ DECLARE_WW8EXPORT_TEST(testTrackedDeletionPreservesNumbering, "tracked-deletion-
                          getProperty<OUString>(getParagraph(4), u"ListLabelString"_ustr));
 }
 
+CPPUNIT_TEST_FIXTURE(Test, testTrackedDeletionContinuesNumberingOnEmptyParagraph)
+{
+    createSwDoc("tracked-deletion-empty-numbered-tail.doc");
+    save(TestFilter::DOCX);
+    xmlDocUniquePtr pXmlDoc = parseExport(u"word/document.xml"_ustr);
+
+    // Only the paragraph mark of the second list item was deleted. The next
+    // paragraph is empty and must carry the same list without losing alignment.
+    assertXPath(pXmlDoc, "/w:document/w:body/w:p[2]/w:pPr/w:rPr/w:del", 1);
+    OUString aListId
+        = getXPath(pXmlDoc, "/w:document/w:body/w:p[2]/w:pPr/w:numPr/w:numId", "val");
+    CPPUNIT_ASSERT(aListId != u"0");
+    assertXPath(pXmlDoc, "/w:document/w:body/w:p[3]/w:pPr/w:numPr/w:numId", "val", aListId);
+    assertXPath(pXmlDoc, "/w:document/w:body/w:p[3]/w:pPr/w:jc", "val", u"end");
+
+    // Explicit cancellation and a different list are not overwritten.
+    assertXPath(pXmlDoc, "/w:document/w:body/w:p[5]/w:pPr/w:numPr/w:numId", "val", u"0");
+    OUString aOtherListId
+        = getXPath(pXmlDoc, "/w:document/w:body/w:p[7]/w:pPr/w:numPr/w:numId", "val");
+    CPPUNIT_ASSERT(aOtherListId != u"0" && aOtherListId != aListId);
+
+    // A nonempty paragraph and the final empty paragraph do not gain a label.
+    assertXPath(pXmlDoc, "/w:document/w:body/w:p[9]/w:pPr/w:numPr", 0);
+    assertXPath(pXmlDoc, "/w:document/w:body/w:p[11]/w:pPr/w:numPr", 0);
+}
+
 DECLARE_WW8EXPORT_TEST(testTdf117994_CRnumformatting, "tdf117994_CRnumformatting.doc")
 {
     xmlDocUniquePtr pXmlDoc = parseLayoutDump();

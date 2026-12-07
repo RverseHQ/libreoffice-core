@@ -34,6 +34,8 @@
 #include <redline.hxx>
 #include <UndoRedline.hxx>
 #include <docary.hxx>
+#include <numrule.hxx>
+#include <paratr.hxx>
 #include <ndtxt.hxx>
 #include <unocrsr.hxx>
 #include <ftnidx.hxx>
@@ -413,6 +415,33 @@ namespace
             return false;
         pCNd = rPos1.GetNode().GetContentNode();
         return pCNd && rPos1.GetContentIndex() == pCNd->Len();
+    }
+
+    void lcl_CopyNumberingToEmptyRedlineEnd(const SwPosition& rStart, const SwPosition& rEnd)
+    {
+        // A deleted paragraph mark can leave the following empty WW8 paragraph
+        // carrying the list label. Do not infer numbering for deleted text or
+        // for the final empty paragraph.
+        if (!IsPrevPos(rStart, rEnd)
+            || rEnd.GetNodeIndex() + 1 == rEnd.GetNodes().GetEndOfContent().GetIndex())
+            return;
+
+        const SwTextNode* pFrom = rStart.GetNode().GetTextNode();
+        SwTextNode* pTo = rEnd.GetNode().GetTextNode();
+        // Also respect inherited numbering and an explicit empty list rule.
+        if (!pFrom || !pTo || pTo->Len() != 0 || pTo->GetNoCondAttr(RES_PARATR_NUMRULE, true))
+            return;
+
+        const SwNumRule* pRule = pFrom->GetNumRule();
+        if (!pRule || !pFrom->IsCountedInList())
+            return;
+
+        SfxItemSet aNumbering(SfxItemSet::makeFixedSfxItemSet<
+            RES_PARATR_NUMRULE, RES_PARATR_NUMRULE,
+            RES_PARATR_LIST_BEGIN, RES_PARATR_LIST_AUTOFMT - 1>(pTo->GetDoc().GetAttrPool()));
+        aNumbering.Set(pFrom->GetSwAttrSet());
+        aNumbering.Put(SwNumRuleItem(pRule->GetName()));
+        pTo->SetAttr(aNumbering);
     }
 
     // copy style or return with SwRedlineExtra_FormatColl with reject data of the upcoming copy
@@ -2738,6 +2767,11 @@ DocumentRedlineManager::AppendRedline(SwRangeRedline* pNewRedl, bool const bCall
                         if (aIdx.GetNode().IsContentNode())
                             pTextNd = aIdx.GetNode().GetContentNode();
                     }
+                }
+                else if (pStart->GetContentIndex() != 0 && m_rDoc.IsInReading()
+                         && m_rDoc.GetDocumentType() == SwDoc::DOCTYPE_MSWORD)
+                {
+                    lcl_CopyNumberingToEmptyRedlineEnd(*pStart, *pEnd);
                 }
 
                 // delete tables of the deletion explicitly, to avoid
