@@ -3292,7 +3292,55 @@ bool SwWW8ImplReader::ReadPlainChars(WW8_CP& rPos, sal_Int32 nEnd, sal_Int32 nCp
         xStr->buffer[nEndUsed] = 0;
         xStr->length = nEndUsed;
 
-        simpleAddTextToParagraph(makeOUString(xStr.release(), nStrLen));
+        const OUString aText = makeOUString(xStr.release(), nStrLen);
+        const std::u16string_view aView(aText);
+        // Word uses CRgFtc0 for ASCII and CRgFtc2 for other Western characters.
+        // Writer has one Western slot; keep an ASCII-only symbol font from
+        // making the non-ASCII part of the same run into symbols on export.
+        const auto* pAsciiFont = !m_bVer67 && !m_bNoAttrImport && !m_bBidi && m_xPlcxMan
+                                     ? static_cast<const SvxFontItem*>(m_xCtrlStck->GetStackAttr(
+                                           *m_pPaM->GetPoint(), RES_CHRATR_FONT))
+                                     : nullptr;
+        std::optional<SvxFontItem> oOtherFont;
+        if (pAsciiFont && pAsciiFont->GetCharSet() == RTL_TEXTENCODING_SYMBOL
+            && std::any_of(aView.begin(), aView.end(), [](sal_Unicode c) { return c > 0x7f; }))
+        {
+            const SprmResult aOther = m_xPlcxMan->HasCharSprm(NS_sprm::CRgFtc2::val);
+            const auto* pCjkFont = GetFormatAttr(RES_CHRATR_CJK_FONT);
+            const bool bCjkSymbol = pCjkFont && pCjkFont->GetCharSet() == RTL_TEXTENCODING_SYMBOL;
+            const auto* pCtlFont = GetFormatAttr(RES_CHRATR_CTL_FONT);
+            FontFamily eFamily;
+            OUString aName;
+            FontPitch ePitch;
+            rtl_TextEncoding eCharSet;
+            if (aOther.nRemainingData >= 2
+                && !bCjkSymbol
+                && (!pCtlFont || pCtlFont->GetCharSet() != RTL_TEXTENCODING_SYMBOL)
+                && GetFontParams(SVBT16ToUInt16(aOther.pSprm), eFamily, aName, ePitch, eCharSet)
+                && eCharSet != RTL_TEXTENCODING_SYMBOL)
+            {
+                oOtherFont.emplace(eFamily, aName, OUString(), ePitch, eCharSet, RES_CHRATR_FONT);
+            }
+        }
+        if (oOtherFont)
+        {
+            const SvxFontItem aAsciiFont(*pAsciiFont);
+            for (size_t nStart = 0; nStart < aView.size();)
+            {
+                const bool bOther = aView[nStart] > 0x7f;
+                size_t nStop = nStart + 1;
+                while (nStop < aView.size() && (aView[nStop] > 0x7f) == bOther)
+                    ++nStop;
+                if (bOther)
+                    NewAttr(*oOtherFont);
+                simpleAddTextToParagraph(aView.substr(nStart, nStop - nStart));
+                if (bOther)
+                    NewAttr(aAsciiFont);
+                nStart = nStop;
+            }
+        }
+        else
+            simpleAddTextToParagraph(aText);
         rPos += nL2;
         if (!m_aApos.back()) // a para end in apo doesn't count
             m_bWasParaEnd = false; // No CR

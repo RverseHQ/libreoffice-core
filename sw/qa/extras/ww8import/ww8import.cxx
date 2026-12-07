@@ -416,6 +416,26 @@ CPPUNIT_TEST_FIXTURE(Test, testSymbolOperandDoesNotReplaceLiteralCharacter)
     assertXPath(pXmlDoc, "/w:document/w:body/w:p/w:r/w:t[contains(., '√')]", 1);
 }
 
+CPPUNIT_TEST_FIXTURE(Test, testSymbolFontOnlyInAsciiSlot)
+{
+    createSwDoc("mixed-ascii-symbol-font.doc");
+    save(TestFilter::DOCX);
+    xmlDocUniquePtr pXmlDoc = parseExport(u"word/document.xml"_ustr);
+
+    // The same CHPX formats both ASCII Rs as Wingdings glyphs and the
+    // intervening non-ASCII characters as Western text.
+    // The real symbol and the non-ASCII character with a symbol font in
+    // both Western slots are still exported as symbols.
+    constexpr auto pText = "/w:document/w:body/w:p/w:r/w:t[.='£é']";
+    assertXPath(pXmlDoc, pText, 1);
+    assertXPath(pXmlDoc, "/w:document/w:body/w:p/w:r[w:t='£é']/w:rPr/w:rFonts", "hAnsi",
+                u"Arial");
+    assertXPath(pXmlDoc, "/w:document/w:body/w:p/w:r[w:t='£é']/w:rPr/w:rFonts", "eastAsia",
+                u"Calibri");
+    assertXPath(pXmlDoc, "/w:document/w:body/w:p/w:r/w:sym[@w:char='0052']", 2);
+    assertXPath(pXmlDoc, "/w:document/w:body/w:p/w:r/w:sym[@w:char='00a3']", 2);
+}
+
 CPPUNIT_TEST_FIXTURE(Test, testTrackedDeletionAcrossTableBoundary)
 {
     createSwDoc("tracked-table-boundary-deletion.doc",
