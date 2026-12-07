@@ -31,6 +31,8 @@
 #include <viewsh.hxx>
 #include <IDocumentLayoutAccess.hxx>
 
+#include <utility>
+
 // tests should only be added to ww8IMPORT *if* they fail round-tripping in ww8EXPORT
 
 namespace
@@ -295,10 +297,13 @@ CPPUNIT_TEST_FIXTURE(Test, testTdf127048)
 
 CPPUNIT_TEST_FIXTURE(Test, testTrackedTableRowDeletion)
 {
-    for (bool bAccept : { true, false })
+    // The second fixture stores the ClearOnly CHPX in the Data stream.
+    for (const auto& [pName, bAccept] : { std::pair{ "tracked-table-row-deletion.doc", true },
+                                       std::pair{ "tracked-table-row-deletion.doc", false },
+                                       std::pair{ "tracked-external-chpx-deletion.doc", true },
+                                       std::pair{ "tracked-external-chpx-deletion.doc", false } })
     {
-        createSwDoc("tracked-table-row-deletion.doc",
-                    { comphelper::makePropertyValue(u"Hidden"_ustr, true) });
+        createSwDoc(pName, { comphelper::makePropertyValue(u"Hidden"_ustr, true) });
         uno::Reference<text::XTextTablesSupplier> xSupplier(mxComponent, uno::UNO_QUERY_THROW);
         uno::Reference<container::XIndexAccess> xTables(xSupplier->getTextTables(), uno::UNO_QUERY_THROW);
         uno::Reference<text::XTextTable> xTable(xTables->getByIndex(0), uno::UNO_QUERY_THROW);

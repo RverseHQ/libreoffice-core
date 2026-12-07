@@ -2670,6 +2670,34 @@ WW8PLCFx_Fc_FKP::WW8Fkp::WW8Fkp(const WW8Fib& rFib, SvStream* pSt,
     // Offset-Location in maRawData
     const size_t nRawDataStart = (mnIMax + 1) * 4;
 
+    auto loadExternalSprms = [pDataSt](Entry& rEntry, bool bExpand) {
+        if (rEntry.mnLen < sizeof(sal_uInt16) + sizeof(sal_uInt32))
+            return;
+
+        const sal_uInt64 nOldDataPos = pDataSt->Tell();
+        const sal_uInt32 nDataPos = SVBT32ToUInt32(rEntry.mpData + sizeof(sal_uInt16));
+        sal_uInt16 nLen = 0;
+        if (checkSeek(*pDataSt, nDataPos) && pDataSt->remainingSize() >= sizeof(nLen))
+        {
+            pDataSt->ReadUInt16(nLen);
+            const sal_uInt16 nOrigLen = bExpand ? rEntry.mnLen : 0;
+            if (nLen <= pDataSt->remainingSize()
+                && nLen + nOrigLen <= std::numeric_limits<sal_uInt16>::max())
+            {
+                auto pData = std::make_unique<sal_uInt8[]>(nLen + nOrigLen);
+                if (checkRead(*pDataSt, pData.get(), nLen))
+                {
+                    if (nOrigLen)
+                        memcpy(pData.get() + nLen, rEntry.mpData, nOrigLen);
+                    rEntry.mnLen = nLen + nOrigLen;
+                    rEntry.mpData = pData.release();
+                    rEntry.mbMustDelete = true;
+                }
+            }
+        }
+        pDataSt->Seek(nOldDataPos);
+    };
+
     for (mnIdx = 0; mnIdx < mnIMax; ++mnIdx)
     {
         const size_t nRawDataOffset = nRawDataStart + mnIdx * m_nItemSize;
@@ -2710,6 +2738,13 @@ WW8PLCFx_Fc_FKP::WW8Fkp::WW8Fkp(const WW8Fib& rFib, SvStream* pSt,
                             memcpy(aEntry.mpData, aSprms.data(), aEntry.mnLen);
                             aEntry.mbMustDelete = true;
                         }
+                    }
+                    else if (IsEightPlus(eVersion) && pDataSt != pSt && aEntry.mnLen == 6
+                             && SVBT16ToUInt16(aEntry.mpData) == 0x6A1E)
+                    {
+                        // Word can store a CHPX as this single 4-byte Data stream
+                        // pointer. The target is a length-prefixed grpprl, like a huge PAPX.
+                        loadExternalSprms(aEntry, false);
                     }
                     break;
                 }
@@ -2774,52 +2809,11 @@ WW8PLCFx_Fc_FKP::WW8Fkp::WW8Fkp(const WW8Fib& rFib, SvStream* pSt,
                         const sal_uInt16 nSpId = aEntry.mnLen
                             ? maSprmParser.GetSprmId(aEntry.mpData) : 0;
 
-                        /*
-                         If we replace then we throw away the old data, if we
-                         are expanding, then we tack the old data onto the end
-                         of the new data
-                        */
+                        // Expandable PAPX data precedes the original SPRMs; huge PAPX
+                        // replaces them.
                         const bool bExpand = IsExpandableSprm(nSpId);
-                        const sal_uInt8* pStartData
-                            = aEntry.mpData == nullptr ? nullptr : aEntry.mpData + 2;
-                        const sal_uInt8* pLastValidDataPos = maRawData + 512 - sizeof(sal_uInt32);
-                        if (pStartData != nullptr && pStartData > pLastValidDataPos)
-                            pStartData = nullptr;
-                        if ((IsReplaceAllSprm(nSpId) || bExpand) && pStartData)
-                        {
-                            sal_uInt64 nCurr = pDataSt->Tell();
-                            sal_uInt32 nPos = SVBT32ToUInt32(pStartData);
-                            sal_uInt16 nLen(0);
-
-                            bool bOk = checkSeek(*pDataSt, nPos);
-                            if (bOk)
-                            {
-                                pDataSt->ReadUInt16( nLen );
-                                bOk = nLen <= pDataSt->remainingSize();
-                            }
-
-                            if (bOk)
-                            {
-                                const sal_uInt16 nOrigLen = bExpand ? aEntry.mnLen : 0;
-                                sal_uInt8 *pOrigData = bExpand ? aEntry.mpData : nullptr;
-
-                                aEntry.mnLen = nLen;
-                                aEntry.mpData =
-                                    new sal_uInt8[aEntry.mnLen + nOrigLen];
-                                aEntry.mbMustDelete = true;
-                                aEntry.mnLen =
-                                    pDataSt->ReadBytes(aEntry.mpData, aEntry.mnLen);
-
-                                pDataSt->Seek( nCurr );
-
-                                if (pOrigData)
-                                {
-                                    memcpy(aEntry.mpData + aEntry.mnLen,
-                                        pOrigData, nOrigLen);
-                                    aEntry.mnLen = aEntry.mnLen + nOrigLen;
-                                }
-                            }
-                        }
+                        if (IsReplaceAllSprm(nSpId) || bExpand)
+                            loadExternalSprms(aEntry, bExpand);
                     }
                     break;
                 default:
