@@ -792,8 +792,11 @@ namespace sw
                 (*aRegion.GetPoint() != *aRegion.GetMark())
             )
             {
-                mrDoc.getIDocumentRedlineAccess().SetRedlineFlags(RedlineFlags::On | RedlineFlags::ShowInsert |
-                                         RedlineFlags::ShowDelete);
+                // Combining an insertion with a deletion can remove text while
+                // the remaining imported ranges still use their original offsets.
+                mrDoc.getIDocumentRedlineAccess().SetRedlineFlags(
+                    RedlineFlags::On | RedlineFlags::ShowInsert | RedlineFlags::ShowDelete
+                    | RedlineFlags::DontCombineRedlines);
                 const SwFltRedline *pFltRedline = static_cast<const SwFltRedline*>
                     (pEntry->m_pAttr.get());
 
