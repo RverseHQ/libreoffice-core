@@ -28,6 +28,8 @@
 #include <com/sun/star/container/XChild.hpp>
 
 #include <algorithm>
+#include <map>
+#include <tuple>
 #include <svl/itemiter.hxx>
 #include <svx/svdobj.hxx>
 #include <svx/svdoole2.hxx>
@@ -834,7 +836,47 @@ namespace sw
         void RedlineStack::ImplDestroy()
         {
             std::stable_sort(maStack.begin(), maStack.end(), CompareRedlines());
-            std::for_each(maStack.begin(), maStack.end(), SetInDocAndDelete(mrDoc));
+
+            // A DOC character run can carry both an insertion and a deletion.
+            // Its two timestamps need not reflect their order in the redline
+            // stack. Appending the insertion second discards the deletion.
+            using Range = std::tuple<SwNodeOffset, sal_Int32, SwNodeOffset, sal_Int32>;
+            auto range = [](const SwFltStackEntry& rEntry) -> Range {
+                return {rEntry.m_aMkPos.m_nNode.GetIndex(), rEntry.m_aMkPos.m_nContent,
+                        rEntry.m_aPtPos.m_nNode.GetIndex(), rEntry.m_aPtPos.m_nContent};
+            };
+            auto type = [](const SwFltStackEntry& rEntry) {
+                return static_cast<const SwFltRedline&>(*rEntry.m_pAttr).m_eType;
+            };
+
+            std::map<Range, size_t> aLastInsert;
+            for (size_t i = 0; i < maStack.size(); ++i)
+            {
+                if (type(*maStack[i]) == RedlineType::Insert)
+                    aLastInsert[range(*maStack[i])] = i;
+            }
+
+            // Postpone only a deletion with a later insertion of that same
+            // range. All other entries retain their existing time order.
+            std::multimap<size_t, std::unique_ptr<SwFltStackEntry>> aDeferred;
+            for (size_t i = 0; i < maStack.size(); ++i)
+            {
+                if (type(*maStack[i]) != RedlineType::Delete)
+                    continue;
+                auto it = aLastInsert.find(range(*maStack[i]));
+                if (it != aLastInsert.end() && i < it->second)
+                    aDeferred.emplace(it->second, std::move(maStack[i]));
+            }
+
+            SetInDocAndDelete aApply(mrDoc);
+            for (size_t i = 0; i < maStack.size(); ++i)
+            {
+                if (maStack[i])
+                    aApply(maStack[i]);
+                auto [it, end] = aDeferred.equal_range(i);
+                for (; it != end; ++it)
+                    aApply(it->second);
+            }
         }
 
         RedlineStack::~RedlineStack()

@@ -337,17 +337,20 @@ CPPUNIT_TEST_FIXTURE(Test, testTrackedTableRowDeletion)
 
 CPPUNIT_TEST_FIXTURE(Test, testOverlappingInsertDelete)
 {
-    for (bool bAccept : { true, false })
-    {
-        createSwDoc("overlapping-insert-delete.doc",
-                    { comphelper::makePropertyValue(u"Hidden"_ustr, true) });
-        dispatchCommand(mxComponent, bAccept ? u".uno:AcceptAllTrackedChanges"_ustr
-                                             : u".uno:RejectAllTrackedChanges"_ustr, {});
-        // Word keeps NEW and removes OLD and STALE when accepting the changes.
-        CPPUNIT_ASSERT_EQUAL(bAccept ? u"LEFT KEEP NEW END."_ustr : u"END."_ustr,
-                             getParagraph(1)->getString());
-        dispose();
-    }
+    // The second file sets the deletion timestamp earlier than the insertion
+    // timestamp on the same CHPX runs. The deletion flags still take precedence.
+    for (const char* pName : { "overlapping-insert-delete.doc",
+                              "overlapping-insert-delete-reversed-dates.doc" })
+        for (bool bAccept : { true, false })
+        {
+            createSwDoc(pName, { comphelper::makePropertyValue(u"Hidden"_ustr, true) });
+            dispatchCommand(mxComponent, bAccept ? u".uno:AcceptAllTrackedChanges"_ustr
+                                                 : u".uno:RejectAllTrackedChanges"_ustr, {});
+            // Word keeps NEW and removes OLD and STALE when accepting the changes.
+            CPPUNIT_ASSERT_EQUAL(bAccept ? u"LEFT KEEP NEW END."_ustr : u"END."_ustr,
+                                 getParagraph(1)->getString());
+            dispose();
+        }
 }
 
 // tests should only be added to ww8IMPORT *if* they fail round-tripping in ww8EXPORT
