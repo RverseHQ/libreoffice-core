@@ -370,6 +370,17 @@ CPPUNIT_TEST_FIXTURE(Test, testOverlappingInsertDelete)
         }
 }
 
+CPPUNIT_TEST_FIXTURE(Test, testSymbolOperandDoesNotReplaceLiteralCharacter)
+{
+    createSwDoc("stale-symbol-operand.doc");
+    save(TestFilter::DOCX);
+    xmlDocUniquePtr pXmlDoc = parseExport(u"word/document.xml"_ustr);
+
+    // The symbol operand applies to the placeholder, not the adjacent literal character.
+    assertXPath(pXmlDoc, "/w:document/w:body/w:p/w:r/w:sym", 1);
+    assertXPath(pXmlDoc, "/w:document/w:body/w:p/w:r/w:t[contains(., '√')]", 1);
+}
+
 CPPUNIT_TEST_FIXTURE(Test, testTrackedDeletionAcrossTableBoundary)
 {
     createSwDoc("tracked-table-boundary-deletion.doc",

@@ -3370,6 +3370,43 @@ bool SwWW8ImplReader::ReadChars(WW8_CP& rPos, WW8_CP nNextAttr, tools::Long nTex
     tools::Long nCpOfs)
 {
     tools::Long nEnd = ( nNextAttr < nTextEnd ) ? nNextAttr : nTextEnd;
+    auto closeSymbolFonts = [this] {
+        m_xCtrlStck->SetAttr(*m_pPaM->GetPoint(), RES_CHRATR_FONT);
+        m_xCtrlStck->SetAttr(*m_pPaM->GetPoint(), RES_CHRATR_CJK_FONT);
+        m_xCtrlStck->SetAttr(*m_pPaM->GetPoint(), RES_CHRATR_CTL_FONT);
+    };
+
+    if (m_bSymbol && !m_bVer67 && !m_bIgnoreText && nEnd - rPos == 1)
+    {
+        tools::Long nCp;
+        if (!o3tl::checked_add(nCpOfs, static_cast<tools::Long>(rPos), nCp)
+            && 0 <= nCp && nCp <= WW8_CP_MAX)
+        {
+            bool bUnicode = false;
+            const WW8_FC nFc = m_xSBase->WW8Cp2Fc(static_cast<WW8_CP>(nCp), &bUnicode);
+            const sal_uInt64 nSavedPos = m_pStrm->Tell();
+            if (checkSeek(*m_pStrm, nFc))
+            {
+                sal_uInt16 nStoredChar = 0;
+                if (bUnicode)
+                    m_pStrm->ReadUInt16(nStoredChar);
+                else
+                {
+                    sal_uInt8 nByte = 0;
+                    m_pStrm->ReadUChar(nByte);
+                    nStoredChar = nByte;
+                }
+                // A tracked replacement can retain sprmCSymbol on literal text.
+                // Only the original U+0028 placeholder takes the symbol operand.
+                if (m_pStrm->good() && nStoredChar != u'(')
+                {
+                    closeSymbolFonts();
+                    m_bSymbol = false;
+                }
+            }
+            m_pStrm->Seek(nSavedPos);
+        }
+    }
 
     if (m_bSymbol || m_bIgnoreText)
     {
@@ -3390,9 +3427,7 @@ bool SwWW8ImplReader::ReadChars(WW8_CP& rPos, WW8_CP nNextAttr, tools::Long nTex
                 {
                     m_rDoc.getIDocumentContentOperations().InsertString(*m_pPaM, OUString(m_cSymbol));
                 }
-                m_xCtrlStck->SetAttr(*m_pPaM->GetPoint(), RES_CHRATR_FONT);
-                m_xCtrlStck->SetAttr(*m_pPaM->GetPoint(), RES_CHRATR_CJK_FONT);
-                m_xCtrlStck->SetAttr(*m_pPaM->GetPoint(), RES_CHRATR_CTL_FONT);
+                closeSymbolFonts();
             }
         }
         m_pStrm->SeekRel(nRequested);
