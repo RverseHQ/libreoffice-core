@@ -1774,7 +1774,8 @@ SwRedlineTable::size_type SwTableLine::UpdateTextChangesOnly(
     SwRedlineTable::size_type& rRedlinePos, bool bUpdateProperty ) const
 {
     SwRedlineTable::size_type nRet = SwRedlineTable::npos;
-    const SwRedlineTable& aRedlineTable = GetFrameFormat()->GetDoc().getIDocumentRedlineAccess().GetRedlineTable();
+    const auto& rRedlineAccess = GetFrameFormat()->GetDoc().getIDocumentRedlineAccess();
+    const SwRedlineTable& aRedlineTable = rRedlineAccess.GetRedlineTable();
 
     // check table row property "HasTextChangesOnly", if it's defined and its
     // value is false, and all text content is in delete redlines, the row is deleted
@@ -1904,11 +1905,30 @@ SwRedlineTable::size_type SwTableLine::UpdateTextChangesOnly(
             // because using SetRowNotTracked() is not recommended here)
             if ( bUpdateProperty )
             {
-                SvxPrintItem aUnsetTracking(RES_PRINT, true);
-                SwFrameFormat *pFormat = const_cast<SwTableLine*>(this)->ClaimFrameFormat();
-                pFormat->LockModify();
-                pFormat->SetFormatAttr( aUnsetTracking );
-                pFormat->UnlockModify();
+                // An explicit row deletion is independent of the redlines in its cells.
+                // Do not clear the active row flag when text-based inference fails.
+                bool bExplicitDeletion = false;
+                const auto& rExtraRedlines = rRedlineAccess.GetExtraRedlineTable();
+                for (sal_uInt16 i = 0; i < rExtraRedlines.GetSize(); ++i)
+                {
+                    const auto* pRowRedline
+                        = dynamic_cast<const SwTableRowRedline*>(rExtraRedlines.GetRedline(i));
+                    if (pRowRedline && &pRowRedline->GetTableLine() == this
+                        && pRowRedline->GetRedlineData().GetType() == RedlineType::TableRowDelete)
+                    {
+                        bExplicitDeletion = true;
+                        break;
+                    }
+                }
+
+                if (!bExplicitDeletion)
+                {
+                    SvxPrintItem aUnsetTracking(RES_PRINT, true);
+                    SwFrameFormat *pFormat = const_cast<SwTableLine*>(this)->ClaimFrameFormat();
+                    pFormat->LockModify();
+                    pFormat->SetFormatAttr( aUnsetTracking );
+                    pFormat->UnlockModify();
+                }
             }
         }
     }

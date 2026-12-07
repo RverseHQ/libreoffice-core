@@ -20,6 +20,11 @@
 #include <com/sun/star/util/XRefreshable.hpp>
 #include <comphelper/propertyvalue.hxx>
 
+#include <doc.hxx>
+#include <editeng/prntitem.hxx>
+#include <frameformats.hxx>
+#include <swtable.hxx>
+
 class Test : public SwModelTestBase
 {
 public:
@@ -1300,6 +1305,13 @@ CPPUNIT_TEST_FIXTURE(Test, testTrackedRowTerminatorDeletion)
     // The DOC marks the second row deleted without applying deletion to its cell text.
     createSwDoc("tracked-row-terminator-deletion.doc",
                 { comphelper::makePropertyValue(u"Hidden"_ustr, true) });
+    SwTable* pTable = SwTable::FindTable((*getSwDoc()->GetTableFrameFormats())[0]);
+    CPPUNIT_ASSERT(pTable);
+    SwTableLine& rDeletedRow = *pTable->GetTabLines()[1];
+    // Layout checks cell text to infer row changes; the row marker has no text range.
+    SwRedlineTable::size_type nRedlinePos = 0;
+    CPPUNIT_ASSERT_EQUAL(SwRedlineTable::npos, rDeletedRow.UpdateTextChangesOnly(nRedlinePos));
+
     save(TestFilter::DOCX);
     xmlDocUniquePtr pXmlDoc = parseExport(u"word/document.xml"_ustr);
     assertXPath(pXmlDoc, "/w:document/w:body/w:tbl/w:tr/w:trPr/w:del", 1);
@@ -1308,6 +1320,15 @@ CPPUNIT_TEST_FIXTURE(Test, testTrackedRowTerminatorDeletion)
     // The fourth row has deleted cell text, but the row itself was not deleted.
     assertXPathContent(pXmlDoc, "/w:document/w:body/w:tbl/w:tr[4]/w:tc[1]/w:p/w:del/w:r/w:delText",
                        u"ClearOnly");
+    // Clearing the active row flag must still suppress the old explicit deletion.
+    rDeletedRow.ClaimFrameFormat()->SetFormatAttr(SvxPrintItem(RES_PRINT, true));
+    nRedlinePos = 0;
+    CPPUNIT_ASSERT_EQUAL(SwRedlineTable::npos, rDeletedRow.UpdateTextChangesOnly(nRedlinePos));
+    save(TestFilter::DOCX);
+    pXmlDoc = parseExport(u"word/document.xml"_ustr);
+    assertXPath(pXmlDoc, "/w:document/w:body/w:tbl/w:tr/w:trPr/w:del", 0);
+    assertXPathContent(pXmlDoc, "/w:document/w:body/w:tbl/w:tr[2]/w:tc[1]/w:p/w:r/w:t",
+                       u"Obsolete");
 }
 
 CPPUNIT_TEST_FIXTURE(Test, testTdf143510)
