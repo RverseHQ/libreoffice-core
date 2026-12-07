@@ -125,6 +125,42 @@ CPPUNIT_TEST_FIXTURE(Test, testTdf128245)
     assertXPath(pXmlDoc, "//w:num[@w:numId='4']/w:lvlOverride[@w:ilvl='1']", 0);
 }
 
+CPPUNIT_TEST_FIXTURE(Test, testWw8StartOnlyListOverrides)
+{
+    createSwDoc("ww8-restarted-list.doc");
+    // Two start-only overrides use the same source list, with an independent list
+    // interleaved between the items. After the second override restarts it at 1,
+    // the original ilfo returns and carries on counting, even on the empty item.
+    const auto checkLabels = [this] {
+        int nParagraph = 1;
+        for (const auto& rLabel :
+             { u"3."_ustr, u"4."_ustr, u"1."_ustr, u"1."_ustr, u"2."_ustr, u"2."_ustr,
+               u"3."_ustr, u"4."_ustr })
+        {
+            CPPUNIT_ASSERT_EQUAL(rLabel,
+                                 getProperty<OUString>(getParagraph(nParagraph++),
+                                                       u"ListLabelString"_ustr));
+        }
+    };
+    checkLabels();
+    saveAndReload(TestFilter::DOCX);
+    checkLabels();
+
+    xmlDocUniquePtr pXml = parseExport(u"word/document.xml"_ustr);
+    const auto getNumId = [this, &pXml](int nParagraph) {
+        return getXPath(pXml,
+                        "/w:document/w:body/w:p[" + OString::number(nParagraph)
+                            + "]/w:pPr/w:numPr/w:numId",
+                        "val");
+    };
+    CPPUNIT_ASSERT_EQUAL(getNumId(1), getNumId(2));
+    CPPUNIT_ASSERT_EQUAL(getNumId(3), getNumId(5));
+    CPPUNIT_ASSERT(getNumId(1) != getNumId(4));
+    CPPUNIT_ASSERT(getNumId(3) != getNumId(4));
+    for (const int nParagraph : { 6, 7, 8 })
+        CPPUNIT_ASSERT_EQUAL(getNumId(4), getNumId(nParagraph));
+}
+
 DECLARE_OOXMLEXPORT_TEST(testTdf124367, "tdf124367.docx")
 {
     uno::Reference<text::XTextTablesSupplier> xTablesSupplier(mxComponent, uno::UNO_QUERY);

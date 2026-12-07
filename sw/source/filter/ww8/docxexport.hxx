@@ -34,6 +34,7 @@
 class DocxAttributeOutput;
 class DocxExportFilter;
 class DocxSdrExport;
+class SwNumberTreeNode;
 
 namespace oox {
     namespace drawingml { class DrawingML; }
@@ -142,6 +143,8 @@ class DocxExport : public MSWordExportBase
     std::vector<css::uno::Reference<frame::XModel>> m_aExportedCharts;
 
 public:
+    /// Current restarted numbering instance for a Writer list tree.
+    std::map<const SwNumberTreeNode*, std::pair<const SwNumRule*, sal_uInt16>> m_ActiveListRestarts;
 
     DocxExportFilter& GetFilter() { return m_rFilter; };
     const DocxExportFilter& GetFilter() const { return m_rFilter; };

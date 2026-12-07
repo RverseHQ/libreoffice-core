@@ -111,6 +111,7 @@
 #include <expfld.hxx>
 #include <pagedesc.hxx>
 #include <ndtxt.hxx>
+#include <SwNodeNum.hxx>
 #include <swrect.hxx>
 #include <redline.hxx>
 #include <reffld.hxx>
@@ -140,6 +141,7 @@
 #include "writerhelper.hxx"
 #include "writerwordglue.hxx"
 #include "wrtww8.hxx"
+#include "docxexport.hxx"
 #include "ww8par.hxx"
 #include "ww8attributeoutput.hxx"
 #include "fields.hxx"
@@ -3946,10 +3948,19 @@ void AttributeOutputBase::ParaNumRule( const SwNumRuleItem& rNumRule )
             {
                 // tdf#95848 find the abstract list definition
                 OUString const listId(pTextNd->GetListId());
-                if (!listId.isEmpty()
-                    && (listId != pRule->GetDefaultListId() // default list id uses the 1:1 mapping
-                        || bListRestart)    // or restarting previous list
-                    )
+                const SwNodeNum* pNum = pTextNd->GetNum();
+                const SwNumberTreeNode* pListRoot = pNum ? pNum->GetRoot() : nullptr;
+                auto& rRestarts = static_cast<DocxExport&>(GetExport()).m_ActiveListRestarts;
+                const auto itRestart = rRestarts.find(pListRoot);
+                if (!bListRestart && itRestart != rRestarts.end()
+                    && itRestart->second.first == pRule)
+                {
+                    // Keep writing the numbering instance that started this sequence.
+                    nNumId = itRestart->second.second;
+                }
+                else if (!listId.isEmpty()
+                         && (listId != pRule->GetDefaultListId() // default list id uses the 1:1 mapping
+                             || bListRestart))
                 {
                     SwList const*const pList(
                         GetExport().m_rDoc.getIDocumentListsAccess().getListByName(listId));
@@ -3978,6 +3989,8 @@ void AttributeOutputBase::ParaNumRule( const SwNumRuleItem& rNumRule )
                                 // future w:lvlOverride / w:startOverride
                                 GetExport().AddListLevelOverride(nNumId-1, pTextNd->GetActualListLevel(),
                                     pTextNd->GetActualListStartValue());
+                                if (pListRoot)
+                                    rRestarts.insert_or_assign(pListRoot, std::make_pair(pRule, nNumId));
                             }
                         }
                     }
