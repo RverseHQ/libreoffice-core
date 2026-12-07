@@ -3258,6 +3258,12 @@ void SwTabFrame::MakeAll(vcl::RenderContext* pRenderContext)
                     }
                     continue;
                 }
+                if (bFlySplit && isFrameAreaDefinitionValid())
+                {
+                    // There is no room to split here. Let the enclosing fly handle moving
+                    // forward instead of recalculating the same table in the same frame.
+                    break;
+                }
             }
         }
 
