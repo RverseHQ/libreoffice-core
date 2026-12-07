@@ -91,6 +91,20 @@ DECLARE_WW8EXPORT_TEST(testTdf150197_anlv2ListFormat, "tdf150197_anlv2ListFormat
                                  getProperty<OUString>(getParagraph(4), u"ListLabelString"_ustr));
 }
 
+DECLARE_WW8EXPORT_TEST(testTrackedDeletionPreservesNumbering, "tracked-deletion-numbering.doc")
+{
+    // The deletion crosses paragraph marks, from an unnumbered paragraph into a list.
+    // Applying the first paragraph's formatting on import removed both list labels.
+    CPPUNIT_ASSERT_EQUAL(u"（1）"_ustr,
+                         getProperty<OUString>(getParagraph(2), u"ListLabelString"_ustr));
+    CPPUNIT_ASSERT_EQUAL(u"（2）"_ustr,
+                         getProperty<OUString>(getParagraph(3), u"ListLabelString"_ustr));
+
+    // This paragraph explicitly cancels its style's numbering.
+    CPPUNIT_ASSERT_EQUAL(OUString(),
+                         getProperty<OUString>(getParagraph(4), u"ListLabelString"_ustr));
+}
+
 DECLARE_WW8EXPORT_TEST(testTdf117994_CRnumformatting, "tdf117994_CRnumformatting.doc")
 {
     xmlDocUniquePtr pXmlDoc = parseLayoutDump();

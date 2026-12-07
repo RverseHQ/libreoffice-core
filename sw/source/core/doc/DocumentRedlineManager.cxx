@@ -2652,7 +2652,8 @@ DocumentRedlineManager::AppendRedline(SwRangeRedline* pNewRedl, bool const bCall
         {
             if ( bCallDelete && RedlineType::Delete == pNewRedl->GetType() )
             {
-                if ( pStart->GetContentIndex() != 0 )
+                // Imported paragraphs already have their own formatting, including numbering.
+                if (!m_rDoc.IsInReading() && pStart->GetContentIndex() != 0)
                 {
                     // tdf#119571 update the style of the joined paragraph
                     // after a partially deleted paragraph to show its correct style
