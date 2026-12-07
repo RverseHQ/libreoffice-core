@@ -25,6 +25,8 @@
 #include "names.hxx"
 #include "reffldsubtype.hxx"
 
+#include <optional>
+
 class SwDoc;
 class SwTextNode;
 class SwTextField;
@@ -120,6 +122,8 @@ private:
     OUString m_sSetReferenceLanguage;
     OUString m_sText;         ///< result
     OUString m_sTextRLHidden; ///< result for layout with redlines hidden
+    std::optional<OUString> m_oImportedPageRefResult;
+    bool m_bLocked = false;
     ReferencesSubtype m_nSubType;
     /// reference to either a SwTextFootnote::m_nSeqNo or a SwSetExpField::mnSeqNo
     sal_uInt16 m_nSeqNo;
@@ -153,6 +157,13 @@ public:
                                      const SwRootFrame* const pLayout, OUString& rText );
 
     void                SetExpand( const OUString& rStr );
+    void SetLockedResult(const OUString& rResult);
+    bool IsLocked() const { return m_bLocked; }
+    void SetImportedPageRefResult(OUString aResult);
+    const std::optional<OUString>& GetImportedPageRefResult() const
+    {
+        return m_oImportedPageRefResult;
+    }
 
     /// Get/set sub type.
     SW_DLLPUBLIC ReferencesSubtype GetSubType() const;

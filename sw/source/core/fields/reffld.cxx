@@ -444,6 +444,17 @@ void SwGetRefField::SetExpand( const OUString& rStr )
     m_sTextRLHidden = rStr;
 }
 
+void SwGetRefField::SetLockedResult(const OUString& rResult)
+{
+    SetExpand(rResult);
+    m_bLocked = true;
+}
+
+void SwGetRefField::SetImportedPageRefResult(OUString aResult)
+{
+    m_oImportedPageRefResult = std::move(aResult);
+}
+
 OUString SwGetRefField::ExpandImpl(SwRootFrame const*const pLayout) const
 {
     return pLayout && pLayout->IsHideRedlines() ? m_sTextRLHidden : m_sText;
@@ -509,6 +520,9 @@ void SwGetRefField::UpdateField( const SwTextField* pFieldTextAttr, SwFrame* pFr
 void SwGetRefField::UpdateField(const SwTextField* pFieldTextAttr, SwFrame* pFrameContainingField,
                                 const SwRootFrame* const pLayout, OUString& rText)
 {
+    if (m_bLocked)
+        return;
+
     SwDoc& rDoc = static_cast<SwGetRefFieldType*>(GetTyp())->GetDoc();
 
     rText.clear();
@@ -878,6 +892,8 @@ std::unique_ptr<SwField> SwGetRefField::Copy() const
                                                 m_nSeqNo, m_nFlags, GetFormat() ) );
     pField->m_sText = m_sText;
     pField->m_sTextRLHidden = m_sTextRLHidden;
+    pField->m_oImportedPageRefResult = m_oImportedPageRefResult;
+    pField->m_bLocked = m_bLocked;
     return std::unique_ptr<SwField>(pField.release());
 }
 

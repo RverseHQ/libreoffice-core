@@ -103,6 +103,7 @@ class WW8ReaderSave;
 struct WW8PicDesc;
 class Graphic;
 class SwFieldType;
+class SwGetRefField;
 class SotStorage;
 class SwAttrSet;
 class GDIMetaFile;
@@ -1677,6 +1678,7 @@ private:
 
 // other stuff
     OUString GetFieldResult( WW8FieldDesc const * pF );
+    void ImportRefFieldResult(SwGetRefField& rField, const WW8FieldDesc& rFieldDesc);
     void MakeTagString( OUString& rStr, const OUString& rOrg );
     void UpdateFields();
     OUString ConvertFFileName(const OUString& rRaw);

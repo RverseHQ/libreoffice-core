@@ -1335,6 +1335,23 @@ OUString SwWW8ImplReader::GetFieldResult( WW8FieldDesc const * pF )
     return buf.makeStringAndClear();
 }
 
+void SwWW8ImplReader::ImportRefFieldResult(SwGetRefField& rField, const WW8FieldDesc& rFieldDesc)
+{
+    // [MS-DOC] grffldEnd: an edited result is distinct from a locked field.
+    constexpr sal_uInt8 nResultsEdited = 0x08;
+    constexpr sal_uInt8 nLocked = 0x10;
+    constexpr sal_uInt8 nPrivateResult = 0x20;
+    constexpr sal_uInt8 nHasSeparator = 0x80;
+    const sal_uInt8 nFlags = rFieldDesc.nOpt;
+    if (!(nFlags & nHasSeparator) || (nFlags & nPrivateResult) || rFieldDesc.bResNest)
+        return;
+
+    if (nFlags & nLocked)
+        rField.SetLockedResult(GetFieldResult(&rFieldDesc));
+    else if (rFieldDesc.nId == ww::ePAGEREF && (nFlags & nResultsEdited))
+        rField.SetImportedPageRefResult(GetFieldResult(&rFieldDesc));
+}
+
 /*
 Bookmarks can be set with fields SET and ASK, and they can be referenced with
 REF. When set, they behave like variables in writer, otherwise they behave
@@ -2158,7 +2175,7 @@ eF_ResT SwWW8ImplReader::Read_F_Set( WW8FieldDesc* pF, OUString& rStr )
 }
 
 // "REF"
-eF_ResT SwWW8ImplReader::Read_F_Ref( WW8FieldDesc*, OUString& rStr )
+eF_ResT SwWW8ImplReader::Read_F_Ref( WW8FieldDesc* pF, OUString& rStr )
 {                                                       // Reference - Field
     OUString sOrigBkmName;
     RefFieldFormat eFormat = RefFieldFormat::Content;
@@ -2221,8 +2238,9 @@ eF_ResT SwWW8ImplReader::Read_F_Ref( WW8FieldDesc*, OUString& rStr )
     SwGetRefField aField(
         static_cast<SwGetRefFieldType*>(m_rDoc.getIDocumentFieldsAccess().GetSysFieldType( SwFieldIds::GetRef )),
         std::move(sBkmName), u""_ustr, ReferencesSubtype::Bookmark, 0, 0, eFormat);
+    ImportRefFieldResult(aField, *pF);
 
-    if (eFormat == RefFieldFormat::Content)
+    if (eFormat == RefFieldFormat::Content && !aField.IsLocked())
     {
         /*
         If we are just inserting the contents of the bookmark, then it
@@ -2291,7 +2309,7 @@ eF_ResT SwWW8ImplReader::Read_F_NoteReference( WW8FieldDesc*, OUString& rStr )
 }
 
 // "PAGEREF"
-eF_ResT SwWW8ImplReader::Read_F_PgRef( WW8FieldDesc*, OUString& rStr )
+eF_ResT SwWW8ImplReader::Read_F_PgRef( WW8FieldDesc* pF, OUString& rStr )
 {
     OUString sOrigName;
     WW8ReadFieldParams aReadParam( rStr );
@@ -2356,6 +2374,7 @@ eF_ResT SwWW8ImplReader::Read_F_PgRef( WW8FieldDesc*, OUString& rStr )
     }
     SwGetRefField aField( static_cast<SwGetRefFieldType*>(m_rDoc.getIDocumentFieldsAccess().GetSysFieldType( SwFieldIds::GetRef )),
                         std::move(sPageRefBookmarkName), u""_ustr, ReferencesSubtype::Bookmark, 0, 0, RefFieldFormat::Page );
+    ImportRefFieldResult(aField, *pF);
     m_rDoc.getIDocumentContentOperations().InsertPoolItem( *m_pPaM, SwFormatField( aField ) );
 
     return eF_ResT::OK;

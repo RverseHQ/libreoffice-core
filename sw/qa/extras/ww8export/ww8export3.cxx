@@ -30,6 +30,7 @@
 #include <com/sun/star/text/XLineNumberingProperties.hpp>
 #include <com/sun/star/drawing/XDrawPagesSupplier.hpp>
 
+#include <comphelper/propertyvalue.hxx>
 #include <comphelper/sequenceashashmap.hxx>
 
 #include <IDocumentSettingAccess.hxx>
@@ -145,6 +146,41 @@ CPPUNIT_TEST_FIXTURE(Test, testTdf148380_fldLocked)
     xField.set(xFields->nextElement(), uno::UNO_QUERY);
     CPPUNIT_ASSERT_EQUAL(u"1/23/4567 8:9:10 PM"_ustr, xField->getPresentation(false));
     CPPUNIT_ASSERT_EQUAL(u"DocInformation:Last printed (fixed)"_ustr, xField->getPresentation(true));
+}
+
+CPPUNIT_TEST_FIXTURE(Test, testDocReferenceResultsReadOnlyConversion)
+{
+    createSwDoc("reference-field-results.doc",
+                { comphelper::makePropertyValue(u"ReadOnly"_ustr, true) });
+    save(TestFilter::DOCX);
+    xmlDocUniquePtr pXmlDoc = parseExport(u"word/document.xml"_ustr);
+
+    // A locked REF retains its saved result even when its bookmark does not exist.
+    assertXPath(pXmlDoc, "/w:document/w:body/w:p[1]/w:r/w:fldChar[@w:fldCharType='begin']",
+                "fldLock", u"true");
+    assertXPathContent(pXmlDoc, "/w:document/w:body/w:p[1]/w:r/w:instrText",
+                       u" REF MissingAnchor \\h ");
+    assertXPathContent(pXmlDoc, "/w:document/w:body/w:p[1]/w:r/w:t", u"OldResult");
+
+    // The edited PAGEREF result differs from Writer's page number, without locking the field.
+    assertXPathNoAttribute(pXmlDoc,
+                           "/w:document/w:body/w:p[3]/w:r/w:fldChar[@w:fldCharType='begin']",
+                           "fldLock");
+    assertXPathContent(pXmlDoc, "/w:document/w:body/w:p[3]/w:r/w:instrText",
+                       u" PAGEREF Target \\h ");
+    assertXPathContent(pXmlDoc, "/w:document/w:body/w:p[3]/w:r/w:t", u"7");
+    // The adjacent, unedited PAGEREF still uses Writer's calculated value.
+    assertXPathContent(pXmlDoc, "/w:document/w:body/w:p[4]/w:r/w:t", u"1");
+}
+
+CPPUNIT_TEST_FIXTURE(Test, testDocReferenceResultsEditableExport)
+{
+    createSwDoc("reference-field-results.doc");
+    save(TestFilter::DOCX);
+    xmlDocUniquePtr pXmlDoc = parseExport(u"word/document.xml"_ustr);
+
+    assertXPathContent(pXmlDoc, "/w:document/w:body/w:p[1]/w:r/w:t", u"OldResult");
+    assertXPathContent(pXmlDoc, "/w:document/w:body/w:p[3]/w:r/w:t", u"1");
 }
 
 DECLARE_WW8EXPORT_TEST(testTdf138345_paraCharHighlight, "tdf138345_paraCharHighlight.doc")

@@ -115,6 +115,7 @@
 #include <sot/exchange.hxx>
 
 #include <docufld.hxx>
+#include <reffld.hxx>
 #include <authfld.hxx>
 #include <flddropdown.hxx>
 #include <fmtclds.hxx>
@@ -137,6 +138,7 @@
 #include <fmtclbl.hxx>
 #include <fmtftntx.hxx>
 #include <IDocumentSettingAccess.hxx>
+#include <IDocumentState.hxx>
 #include <IDocumentRedlineAccess.hxx>
 #include <grfatr.hxx>
 #include <frmatr.hxx>
@@ -3054,8 +3056,13 @@ void DocxAttributeOutput::StartField_Impl( const SwTextNode* pNode, sal_Int32 nP
         else
         {
             // Write the field start
-            if ( rInfos.pField && (rInfos.pField->Which() == SwFieldIds::DateTime)
-                && (static_cast<const SwDateTimeField*>(rInfos.pField.get())->GetSubType() & SwDateTimeSubType::Fixed) )
+            const bool bLocked = rInfos.pField
+                && ((rInfos.pField->Which() == SwFieldIds::DateTime
+                     && (static_cast<const SwDateTimeField*>(rInfos.pField.get())->GetSubType()
+                         & SwDateTimeSubType::Fixed))
+                    || (rInfos.pField->Which() == SwFieldIds::GetRef
+                        && static_cast<const SwGetRefField*>(rInfos.pField.get())->IsLocked()));
+            if (bLocked)
             {
                 m_pSerializer->startElementNS( XML_w, XML_fldChar,
                     FSNS( XML_w, XML_fldCharType ), "begin",
@@ -3329,6 +3336,16 @@ void DocxAttributeOutput::EndField_Impl( const SwTextNode* pNode, sal_Int32 nPos
         else if(rInfos.eType != ww::eFORMDROPDOWN)
         {
             sExpand = rInfos.pField->ExpandField(true, nullptr);
+            if (rInfos.eType == ww::ePAGEREF && rInfos.pField->Which() == SwFieldIds::GetRef)
+            {
+                const auto& rPageRef = static_cast<const SwGetRefField&>(*rInfos.pField);
+                const SwDocShell* pDocShell = m_rExport.m_rDoc.GetDocShell();
+                // A read-only conversion should serialize the edited source result,
+                // not a page number that depends on Writer's layout. Keep the field live.
+                if (rPageRef.GetImportedPageRefResult() && pDocShell && pDocShell->IsReadOnly()
+                    && !m_rExport.m_rDoc.getIDocumentState().IsModified())
+                    sExpand = *rPageRef.GetImportedPageRefResult();
+            }
         }
         // newlines embedded in fields are 0x0B in MSO and 0x0A for us
         RunText(sExpand.replace(0x0A, 0x0B));
