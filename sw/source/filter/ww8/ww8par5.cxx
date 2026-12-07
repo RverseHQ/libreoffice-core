@@ -3766,7 +3766,7 @@ void SwWW8ImplReader::ImportTox( int nFieldId, const OUString& aStr )
     lcl_ImportTox(m_rDoc, *m_pPaM, aStr, bIdx);
 }
 
-void SwWW8ImplReader::Read_FieldVanish( sal_uInt16, const sal_uInt8*, short nLen )
+void SwWW8ImplReader::Read_FieldVanish( sal_uInt16, const sal_uInt8* pData, short nLen )
 {
     //Meaningless in a style
     if (m_pCurrentColl || !m_xPlcxMan)
@@ -3784,6 +3784,11 @@ void SwWW8ImplReader::Read_FieldVanish( sal_uInt16, const sal_uInt8*, short nLen
         m_bIgnoreText = false;
         return;
     }
+
+    // CFFldVanish is a toggle. An explicit false can cover a cell or row
+    // marker, which must still be read to advance through the table.
+    if( !nLen || *pData == 0 )
+        return;
 
     // our method was called from
     // ''Skip attributes of field contents'' loop within ReadTextAttr()

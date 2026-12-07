@@ -64,6 +64,22 @@ CPPUNIT_TEST_FIXTURE(Test, testBnc875715)
     CPPUNIT_ASSERT_EQUAL(sal_Int32(0), getProperty<sal_Int32>(xSections->getByIndex(0), u"SectionLeftMargin"_ustr));
 }
 
+CPPUNIT_TEST_FIXTURE(Test, testFieldVanishOffOnTableMarks)
+{
+    createSwDoc("table-field-visible.doc");
+    save(TestFilter::DOCX);
+    xmlDocUniquePtr pXml = parseExport(u"word/document.xml"_ustr);
+
+    // An explicit CFFldVanish=false covers the merged cell's end marker,
+    // as well as the last cell's end marker and the row marker.
+    assertXPath(pXml, "//w:tbl/w:tr[2]/w:tc[1]/w:tcPr/w:vMerge", "val", u"continue");
+    assertXPath(pXml, "//w:tbl/w:tr[2]/w:tc[1]//w:t", 0);
+    assertXPathContent(pXml, "//w:tbl/w:tr[2]/w:tc[2]/w:p/w:r/w:t", u"/");
+    assertXPathContent(pXml, "//w:tbl/w:tr[2]/w:tc[3]/w:p/w:r/w:t", u"three");
+    assertXPathContent(pXml, "//w:tbl/w:tr[3]/w:tc[1]/w:p/w:r/w:t", u"tail1");
+    assertXPathContent(pXml, "//w:tbl/w:tr[3]/w:tc[3]/w:p/w:r/w:t", u"tail3");
+}
+
 CPPUNIT_TEST_FIXTURE(Test, testFloatingTableSectionColumns)
 {
     createSwDoc("floating-table-section-columns.doc");
