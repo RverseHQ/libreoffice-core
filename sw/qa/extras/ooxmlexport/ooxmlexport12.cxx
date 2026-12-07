@@ -1296,7 +1296,7 @@ CPPUNIT_TEST_FIXTURE(Test, testTdf150166)
 
 CPPUNIT_TEST_FIXTURE(Test, testTrackedRowTerminatorDeletion)
 {
-    // Only the DOC row terminator is marked deleted in the second row.
+    // The DOC marks the second row deleted without applying deletion to its cell text.
     createSwDoc("tracked-row-terminator-deletion.doc");
     save(TestFilter::DOCX);
     xmlDocUniquePtr pXmlDoc = parseExport(u"word/document.xml"_ustr);
