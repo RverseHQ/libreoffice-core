@@ -2428,6 +2428,7 @@ void WW8TabDesc::CreateSwTable()
     OSL_ENSURE(pTableNode, "no table node!");
     if (pTableNode)
     {
+        m_pIo->m_xRedlineStack->KeepClosedDeletionsBeforeTable(*pTableNode);
         m_pIo->m_aSectionManager.PrependedInlineNode(*m_pIo->m_pPaM->GetPoint(),
             *pTableNode);
     }

@@ -305,6 +305,7 @@ namespace sw
 
         public:
             explicit RedlineStack(SwDoc &rDoc) : mrDoc(rDoc) {}
+            void KeepClosedDeletionsBeforeTable(const SwNode& rTable);
             void MoveAttrsFieldmarkInserted(const SwPosition& rPos);
             void open(const SwPosition& rPos, const SfxPoolItem& rAttr);
             bool close(const SwPosition& rPos, RedlineType eType);

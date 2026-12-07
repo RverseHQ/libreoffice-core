@@ -295,6 +295,18 @@ CPPUNIT_TEST_FIXTURE(Test, testTdf127048)
     CPPUNIT_ASSERT_EQUAL(false, getSwDocShell()->GetMacroCallsSeenWhileLoading());
 }
 
+CPPUNIT_TEST_FIXTURE(Test, testTrackedDeletionBeforeTable)
+{
+    // The deletion CHPX ends at the first character of the following table.
+    createSwDoc("tracked-deletion-before-table.doc",
+                { comphelper::makePropertyValue(u"Hidden"_ustr, true) });
+    save(TestFilter::DOCX);
+    xmlDocUniquePtr pXml = parseExport(u"word/document.xml"_ustr);
+    assertXPathContent(pXml, "/w:document/w:body/w:p[2]/w:del/w:r/w:delText", u"REMOVE BEFORE");
+    assertXPath(pXml, "/w:document/w:body/w:tbl//w:delText", 0);
+    assertXPathContent(pXml, "/w:document/w:body/w:tbl/w:tr/w:tc/w:p/w:r/w:t", u"Cell");
+}
+
 CPPUNIT_TEST_FIXTURE(Test, testTrackedTableRowDeletion)
 {
     // The second fixture stores the ClearOnly CHPX in the Data stream.

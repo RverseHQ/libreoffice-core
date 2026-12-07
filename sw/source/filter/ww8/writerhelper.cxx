@@ -691,6 +691,28 @@ namespace sw
             maStack.emplace_back(new SwFltStackEntry(rPos, std::unique_ptr<SfxPoolItem>(rAttr.Clone())));
         }
 
+        void RedlineStack::KeepClosedDeletionsBeforeTable(const SwNode& rTable)
+        {
+            SwNodeIndex aBefore(rTable, SwNodeOffset(-1));
+            SwTextNode* pText = aBefore.GetNode().GetTextNode();
+            if (!pText)
+                return;
+
+            // A saved SwFltPosition addresses the node after its anchor.
+            // The inserted table now follows that anchor instead of the text
+            // cursor, so keep the closed deletion on the preceding paragraph.
+            const SwPosition aEnd(*pText, pText->Len());
+            for (auto& pEntry : maStack)
+            {
+                if (!pEntry->m_bOpen && pEntry->m_aPtPos.m_nNode == aBefore
+                    && pEntry->m_aPtPos.m_nContent == 0
+                    && pEntry->m_aMkPos.m_nNode.GetIndex() < aBefore.GetIndex()
+                    && static_cast<const SwFltRedline&>(*pEntry->m_pAttr).m_eType
+                           == RedlineType::Delete)
+                    pEntry->SetEndPos(aEnd);
+            }
+        }
+
         namespace {
 
         class SameOpenRedlineType
