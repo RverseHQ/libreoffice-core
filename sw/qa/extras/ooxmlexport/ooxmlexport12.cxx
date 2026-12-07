@@ -18,6 +18,7 @@
 #include <com/sun/star/text/XTextTable.hpp>
 #include <com/sun/star/document/XViewDataSupplier.hpp>
 #include <com/sun/star/util/XRefreshable.hpp>
+#include <comphelper/propertyvalue.hxx>
 
 class Test : public SwModelTestBase
 {
@@ -1297,7 +1298,8 @@ CPPUNIT_TEST_FIXTURE(Test, testTdf150166)
 CPPUNIT_TEST_FIXTURE(Test, testTrackedRowTerminatorDeletion)
 {
     // The DOC marks the second row deleted without applying deletion to its cell text.
-    createSwDoc("tracked-row-terminator-deletion.doc");
+    createSwDoc("tracked-row-terminator-deletion.doc",
+                { comphelper::makePropertyValue(u"Hidden"_ustr, true) });
     save(TestFilter::DOCX);
     xmlDocUniquePtr pXmlDoc = parseExport(u"word/document.xml"_ustr);
     assertXPath(pXmlDoc, "/w:document/w:body/w:tbl/w:tr/w:trPr/w:del", 1);
