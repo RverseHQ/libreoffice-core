@@ -134,8 +134,8 @@ CPPUNIT_TEST_FIXTURE(Test, testWw8StartOnlyListOverrides)
     const auto checkLabels = [this] {
         int nParagraph = 1;
         for (const auto& rLabel :
-             { u"3."_ustr, u"4."_ustr, u"1."_ustr, u"1."_ustr, u"2."_ustr, u"2."_ustr,
-               u"3."_ustr, u"4."_ustr })
+             { u"3."_ustr, u"4."_ustr, u"1."_ustr, u"1."_ustr, u"2."_ustr, u"5."_ustr,
+               u"6."_ustr, u"7."_ustr })
         {
             CPPUNIT_ASSERT_EQUAL(rLabel,
                                  getProperty<OUString>(getParagraph(nParagraph++),
@@ -158,7 +158,7 @@ CPPUNIT_TEST_FIXTURE(Test, testWw8StartOnlyListOverrides)
     CPPUNIT_ASSERT(getNumId(1) != getNumId(4));
     CPPUNIT_ASSERT(getNumId(3) != getNumId(4));
     for (const int nParagraph : { 6, 7, 8 })
-        CPPUNIT_ASSERT_EQUAL(getNumId(4), getNumId(nParagraph));
+        CPPUNIT_ASSERT_EQUAL(getNumId(1), getNumId(nParagraph));
 }
 
 DECLARE_OOXMLEXPORT_TEST(testTdf124367, "tdf124367.docx")

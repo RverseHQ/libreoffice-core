@@ -3948,8 +3948,9 @@ void AttributeOutputBase::ParaNumRule( const SwNumRuleItem& rNumRule )
             {
                 // tdf#95848 find the abstract list definition
                 OUString const listId(pTextNd->GetListId());
-                const SwNodeNum* pNum = pTextNd->GetNum();
-                const SwNumberTreeNode* pListRoot = pNum ? pNum->GetRoot() : nullptr;
+                const SwNumberTreeNode* pListRoot = pTextNd->GetNum();
+                while (pListRoot && pListRoot->GetParent())
+                    pListRoot = pListRoot->GetParent();
                 auto& rRestarts = static_cast<DocxExport&>(GetExport()).m_ActiveListRestarts;
                 const auto itRestart = rRestarts.find(pListRoot);
                 if (!bListRestart && itRestart != rRestarts.end()

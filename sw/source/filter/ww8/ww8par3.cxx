@@ -1575,21 +1575,16 @@ SwNumRule* WW8ListManager::GetNumRuleForActivation(sal_uInt16 nLFOPosition,
         if (pParentListInfo && pParentListInfo->pNumRule)
         {
             const WW8LFOLVL &rOverride = rLFOInfo.maOverrides[nLevel];
-            // A start-only LFO changes the counter, not the identity of the numbered
-            // list (MS-DOC 2.4.6.4). In particular, do not compare the live rule
-            // with a copy made before importing any paragraphs. Keep the existing
-            // rule selection for overrides used by paragraph styles, since those
-            // styles must carry their numbering format without a paragraph activation.
+            // Keep the rule for a start-only override. Paragraphs using the same LFO
+            // share its instance, and paragraphs returning to the parent LFO resume
+            // that list instead of continuing this restarted instance.
             const bool bDirectStartOnly = pRet->IsAutoRule()
                 && std::none_of(rLFOInfo.maOverrides.begin(), rLFOInfo.maOverrides.end(),
                                 [](const WW8LFOLVL& rLevel) { return rLevel.bFormat; });
-            if (bDirectStartOnly
-                || (nLevel < rLFOInfo.nLfoLvl
-                    && IsEqualFormatting(*pRet, *pParentListInfo->pNumRule)))
+            if (!bDirectStartOnly && nLevel < rLFOInfo.nLfoLvl
+                && IsEqualFormatting(*pRet, *pParentListInfo->pNumRule))
             {
                 pRet = pParentListInfo->pNumRule;
-                if (bDirectStartOnly && nLevel && pRet->IsContinusNum())
-                    pRet->SetContinusNum(false);
 
                 //did it not affect start at value ?
                 if (bFirstUse && rOverride.bStartAt)
