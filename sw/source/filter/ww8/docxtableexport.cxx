@@ -27,6 +27,7 @@
 #include <editeng/ulspitem.hxx>
 #include <comphelper/string.hxx>
 #include <editeng/lrspitem.hxx>
+#include <editeng/prntitem.hxx>
 #include <editeng/brushitem.hxx>
 #include <oox/token/tokens.hxx>
 #include <tools/datetimeutils.hxx>
@@ -618,75 +619,69 @@ void DocxAttributeOutput::TableRowRedline(
         = SvtSecurityOptions::IsOptionSet(SvtSecurityOptions::EOption::DocWarnRemovePersonalInfo)
           && !SvtSecurityOptions::IsOptionSet(SvtSecurityOptions::EOption::DocWarnKeepRedlineInfo);
 
-    // check table row property "HasTextChangesOnly"
-    SwRedlineTable::size_type nPos(0);
-    SwRedlineTable::size_type nChange = pTabLine->UpdateTextChangesOnly(nPos);
-    // tdf#150824 if no tracked table row, is the table in a single redline?
-    // if yes, convert the row to a tracked table row instead of losing its tracking
-    if (nChange == SwRedlineTable::npos)
-        nChange = pTabLine->GetTableRedline();
-    if (nChange != SwRedlineTable::npos)
+    const auto& rRedlineAccess = m_rExport.m_rDoc.getIDocumentRedlineAccess();
+    const SwRedlineData* pRedlineData = nullptr;
+    const auto* pTextChangesOnly
+        = pTabLine->GetFrameFormat()->GetAttrSet().GetItem<SvxPrintItem>(RES_PRINT);
+    if (pTextChangesOnly && !pTextChangesOnly->GetValue())
     {
-        const SwRedlineTable& aRedlineTable
-            = m_rExport.m_rDoc.getIDocumentRedlineAccess().GetRedlineTable();
-        const SwRangeRedline* pRedline = aRedlineTable[nChange];
-        SwTableRowRedline* pTableRowRedline = nullptr;
-        bool bIsInExtra = false;
-
-        // use the original DOCX redline data stored in ExtraRedlineTable,
-        // if it exists and its type wasn't changed
-        const SwExtraRedlineTable& aExtraRedlineTable
-            = m_rExport.m_rDoc.getIDocumentRedlineAccess().GetExtraRedlineTable();
-        for (sal_uInt16 nCurRedlinePos = 0; nCurRedlinePos < aExtraRedlineTable.GetSize();
-             ++nCurRedlinePos)
+        // A DOC can mark only the row terminator as deleted. An explicit,
+        // active row deletion does not require every cell to have text redlines.
+        const auto& rExtraRedlines = rRedlineAccess.GetExtraRedlineTable();
+        for (sal_uInt16 i = 0; i < rExtraRedlines.GetSize(); ++i)
         {
-            SwExtraRedline* pExtraRedline = aExtraRedlineTable.GetRedline(nCurRedlinePos);
-            pTableRowRedline = dynamic_cast<SwTableRowRedline*>(pExtraRedline);
-            if (pTableRowRedline && &pTableRowRedline->GetTableLine() == pTabLine)
+            const auto* pRowRedline = dynamic_cast<SwTableRowRedline*>(rExtraRedlines.GetRedline(i));
+            if (pRowRedline && &pRowRedline->GetTableLine() == pTabLine
+                && pRowRedline->GetRedlineData().GetType() == RedlineType::TableRowDelete)
             {
-                bIsInExtra = true;
+                pRedlineData = &pRowRedline->GetRedlineData();
                 break;
             }
         }
-
-        const SwRedlineData& aRedlineData
-            = bIsInExtra &&
-                      // still the same type (an inserted row could become a tracked deleted one)
-                      pTableRowRedline->GetRedlineData().GetType()
-                          == pRedline->GetRedlineData().GetType()
-                  ? pTableRowRedline->GetRedlineData()
-                  : pRedline->GetRedlineData();
-
-        // Note: all redline ranges and table row redline (with the same author and timestamp)
-        // use the same redline id in OOXML exported by MSO, but it seems, the recent solution
-        // (different IDs for different ranges, also row changes) is also portable.
-        OString aId(OString::number(m_nRedlineId++));
-        const OUString& rAuthor(SwModule::get()->GetRedlineAuthor(aRedlineData.GetAuthor()));
-        OString aAuthor(OUStringToOString(
-            bRemovePersonalInfo ? "Author" + OUString::number(GetExport().GetInfoID(rAuthor))
-                                : rAuthor,
-            RTL_TEXTENCODING_UTF8));
-
-        const DateTime aDateTime = aRedlineData.GetTimeStamp();
-        bool bNoDate
-            = bRemovePersonalInfo
-              || (aDateTime.GetYear() == 1970 && aDateTime.GetMonth() == 1
-                  && aDateTime.GetDay() == 1)
-              // The officeotron validator does not think year 0 is valid, so just don't put anything,
-              // a zero year is not useful anyway.
-              || (aDateTime.GetYear() == 0 && aDateTime.GetMonth() == 0 && aDateTime.GetDay() == 0);
-
-        if (bNoDate)
-            m_pSerializer->singleElementNS(
-                XML_w, RedlineType::Delete == pRedline->GetType() ? XML_del : XML_ins,
-                FSNS(XML_w, XML_id), aId, FSNS(XML_w, XML_author), aAuthor);
-        else
-            m_pSerializer->singleElementNS(
-                XML_w, RedlineType::Delete == pRedline->GetType() ? XML_del : XML_ins,
-                FSNS(XML_w, XML_id), aId, FSNS(XML_w, XML_author), aAuthor, FSNS(XML_w, XML_date),
-                DateTimeToOString(aDateTime));
-        return;
     }
+
+    if (!pRedlineData)
+    {
+        SwRedlineTable::size_type nPos(0);
+        SwRedlineTable::size_type nChange = pTabLine->UpdateTextChangesOnly(nPos);
+        // tdf#150824: preserve tracking for a table that is in a single redline.
+        if (nChange == SwRedlineTable::npos)
+            nChange = pTabLine->GetTableRedline();
+        if (nChange == SwRedlineTable::npos)
+            return;
+        pRedlineData = &rRedlineAccess.GetRedlineTable()[nChange]->GetRedlineData();
+    }
+
+    const SwRedlineData& rRedlineData = *pRedlineData;
+    const bool bDelete = rRedlineData.GetType() == RedlineType::Delete
+                         || rRedlineData.GetType() == RedlineType::TableRowDelete;
+
+    // Note: all redline ranges and table row redline (with the same author and timestamp)
+    // use the same redline id in OOXML exported by MSO, but it seems, the recent solution
+    // (different IDs for different ranges, also row changes) is also portable.
+    OString aId(OString::number(m_nRedlineId++));
+    const OUString& rAuthor(SwModule::get()->GetRedlineAuthor(rRedlineData.GetAuthor()));
+    OString aAuthor(OUStringToOString(
+        bRemovePersonalInfo ? "Author" + OUString::number(GetExport().GetInfoID(rAuthor))
+                            : rAuthor,
+        RTL_TEXTENCODING_UTF8));
+
+    const DateTime aDateTime = rRedlineData.GetTimeStamp();
+    bool bNoDate
+        = bRemovePersonalInfo
+          || (aDateTime.GetYear() == 1970 && aDateTime.GetMonth() == 1
+              && aDateTime.GetDay() == 1)
+          // The officeotron validator does not think year 0 is valid, so just don't put anything,
+          // a zero year is not useful anyway.
+          || (aDateTime.GetYear() == 0 && aDateTime.GetMonth() == 0 && aDateTime.GetDay() == 0);
+
+    if (bNoDate)
+        m_pSerializer->singleElementNS(XML_w, bDelete ? XML_del : XML_ins, FSNS(XML_w, XML_id),
+                                       aId, FSNS(XML_w, XML_author), aAuthor);
+    else
+        m_pSerializer->singleElementNS(XML_w, bDelete ? XML_del : XML_ins, FSNS(XML_w, XML_id),
+                                       aId, FSNS(XML_w, XML_author), aAuthor, FSNS(XML_w, XML_date),
+                                       DateTimeToOString(aDateTime));
 }
 
 void DocxAttributeOutput::TableCellRedline(

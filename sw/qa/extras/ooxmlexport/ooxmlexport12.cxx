@@ -1294,6 +1294,20 @@ CPPUNIT_TEST_FIXTURE(Test, testTdf150166)
     assertXPath(pXmlDoc, "//w:moveTo", 0);
 }
 
+CPPUNIT_TEST_FIXTURE(Test, testTrackedRowTerminatorDeletion)
+{
+    // Only the DOC row terminator is marked deleted in the second row.
+    createSwDoc("tracked-row-terminator-deletion.doc");
+    save(TestFilter::DOCX);
+    xmlDocUniquePtr pXmlDoc = parseExport(u"word/document.xml"_ustr);
+    assertXPath(pXmlDoc, "/w:document/w:body/w:tbl/w:tr/w:trPr/w:del", 1);
+    assertXPath(pXmlDoc, "/w:document/w:body/w:tbl/w:tr[2]/w:trPr/w:del", 1);
+    assertXPath(pXmlDoc, "/w:document/w:body/w:tbl/w:tr[2]/w:trPr/w:ins", 0);
+    // The fourth row has deleted cell text, but the row itself was not deleted.
+    assertXPathContent(pXmlDoc, "/w:document/w:body/w:tbl/w:tr[4]/w:tc[1]/w:p/w:del/w:r/w:delText",
+                       u"ClearOnly");
+}
+
 CPPUNIT_TEST_FIXTURE(Test, testTdf143510)
 {
     // check moveFromRangeStart/End and moveToRangeStart/End for tracked table move by drag & drop
