@@ -868,6 +868,22 @@ namespace sw
 
         void RedlineStack::ImplDestroy()
         {
+            // An imported paragraph mark ends at offset zero of the next text
+            // node. If a section or table boundary has since been inserted
+            // there, MakeRegion falls back to the preceding text node. Its
+            // offset zero is before the paragraph mark, not after it.
+            for (const auto& pEntry : maStack)
+            {
+                const auto& rEnd = pEntry->m_aPtPos;
+                if (pEntry->m_bOpen || rEnd.m_nContent != 0)
+                    continue;
+                const SwTextNode* pText = rEnd.m_nNode.GetNode().GetTextNode();
+                const SwNodeOffset nNext = rEnd.m_nNode.GetIndex() + 1;
+                const SwNodes& rNodes = rEnd.m_nNode.GetNodes();
+                if (pText && nNext < rNodes.Count() && !rNodes[nNext]->IsContentNode())
+                    pEntry->SetEndPos(SwPosition(*pText, pText->Len()));
+            }
+
             std::stable_sort(maStack.begin(), maStack.end(), CompareRedlines());
 
             // A DOC character run can carry both an insertion and a deletion.

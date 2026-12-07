@@ -323,6 +323,25 @@ CPPUNIT_TEST_FIXTURE(Test, testTrackedDeletionBeforeTable)
     assertXPathContent(pXml, "/w:document/w:body/w:tbl/w:tr/w:tc/w:p/w:r/w:t", u"Cell");
 }
 
+CPPUNIT_TEST_FIXTURE(Test, testTrackedStructuralBoundaryEndpoints)
+{
+    createSwDoc("tracked-structural-boundary-endpoints.doc",
+                { comphelper::makePropertyValue(u"Hidden"_ustr, true) });
+    save(TestFilter::DOCX);
+    xmlDocUniquePtr pXml = parseExport(u"word/document.xml"_ustr);
+
+    // The deletion of the section-ending mark must not include the text before
+    // the mark. The adjacent, explicitly deleted text must still be deleted.
+    assertXPath(pXml,
+                "//w:p[w:r/w:t='KEEP SECTION '][w:del/w:r/w:delText='REMOVE TAIL']", 1);
+
+    // Here both the text and the paragraph mark have insertion and deletion
+    // flags. Projecting the mark backwards used to re-insert the whole text.
+    assertXPath(pXml, "//w:p[.//w:delText='REMOVE'][.//w:delText=' BEFORE TABLE']", 1);
+    assertXPathContent(pXml, "//w:tbl//w:p/w:r/w:t", u"Cell");
+    assertXPath(pXml, "//w:p[w:r/w:t='After section' or w:r/w:t='After table']", 2);
+}
+
 CPPUNIT_TEST_FIXTURE(Test, testTrackedTableRowDeletion)
 {
     // The second fixture stores the ClearOnly CHPX in the Data stream.
