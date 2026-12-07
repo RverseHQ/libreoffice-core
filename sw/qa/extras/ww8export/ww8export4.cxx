@@ -95,9 +95,9 @@ DECLARE_WW8EXPORT_TEST(testTrackedDeletionPreservesNumbering, "tracked-deletion-
 {
     // The deletion crosses paragraph marks, from an unnumbered paragraph into a list.
     // Applying the first paragraph's formatting on import removed both list labels.
-    CPPUNIT_ASSERT_EQUAL(u"（1）"_ustr,
+    CPPUNIT_ASSERT_EQUAL(u"(1)"_ustr,
                          getProperty<OUString>(getParagraph(2), u"ListLabelString"_ustr));
-    CPPUNIT_ASSERT_EQUAL(u"（2）"_ustr,
+    CPPUNIT_ASSERT_EQUAL(u"(2)"_ustr,
                          getProperty<OUString>(getParagraph(3), u"ListLabelString"_ustr));
 
     // This paragraph explicitly cancels its style's numbering.
